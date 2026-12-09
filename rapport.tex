@@ -6,23 +6,18 @@
 \usepackage[margin=2.5cm,headheight=14pt]{geometry}
 \usepackage{lmodern}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,fit,babel}
+\usetikzlibrary{arrows.meta,fit,babel}
 \usepackage{listings}
-\usepackage{booktabs}
 \usepackage{float}
 \usepackage{fancyhdr}
 \usepackage[hidelinks]{hyperref}
 
-\addto\captionsfrench{\renewcommand{\tablename}{Tableau}}
-
-% ---------- En-tête et pied de page ----------
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\small TP1 -- Virtualisation}
 \fancyhead[R]{\small ERRAMI YOUSSEF}
 \fancyfoot[C]{\thepage}
 
-% ---------- Blocs de code ----------
 \renewcommand{\lstlistingname}{Listing}
 \lstset{
   basicstyle=\ttfamily\small,
@@ -35,7 +30,6 @@
   keepspaces=true
 }
 
-% ---------- Styles des figures ----------
 \tikzset{
   boite/.style={draw, minimum width=2.5cm, minimum height=1.1cm,
     align=center, font=\small},
@@ -44,7 +38,7 @@
   etiq/.style={font=\scriptsize, align=center}
 }
 
-\title{Déploiement d'une application multi-conteneurs\\avec Docker Compose}
+\title{Application multi-conteneurs avec Docker Compose}
 \author{ERRAMI YOUSSEF\\[2pt] \small TP1 -- Virtualisation}
 \date{\today}
 
@@ -53,55 +47,40 @@
 \thispagestyle{fancy}
 
 \section{Introduction}
-L'objectif de ce travail pratique est de réaliser une application qui affiche les
-dix premières chansons du classement iTunes. L'application est répartie en deux
-conteneurs ayant chacun un rôle précis :
-\begin{itemize}
-  \item \texttt{fetcher} : récupère le flux XML d'Apple, en extrait les informations
-        utiles et les convertit au format JSON ;
-  \item \texttt{app} : interroge le service \texttt{fetcher} et affiche les chansons
-        dans une page web.
-\end{itemize}
-
-La source des données est l'adresse suivante :\\
-{\small\url{http://ax.itunes.apple.com/WebObjects/MZStoreServices.woa/ws/RSS/topsongs/limit=10/xml}}
-
-\section{Architecture}
-La figure~\ref{fig:architecture} présente le cheminement d'une requête depuis le
-navigateur jusqu'au serveur d'Apple, ainsi que le retour de la réponse.
+L'application affiche les dix premières chansons du classement iTunes. Elle est
+composée de deux conteneurs : \texttt{fetcher}, qui récupère le flux XML d'Apple
+et le convertit en JSON, et \texttt{app}, qui interroge \texttt{fetcher} et affiche
+les chansons dans une page web. La source des données est
+\url{http://ax.itunes.apple.com/WebObjects/MZStoreServices.woa/ws/RSS/topsongs/limit=10/xml}.
 
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}
-  \node[boite] (nav) at (0,0)    {Navigateur};
-  \node[boite] (app) at (4.3,0)  {\texttt{app}\\port 3000};
-  \node[boite] (fet) at (8.7,0)  {\texttt{fetcher}\\port 4000};
-  \node[boite] (apl) at (13,0)   {Apple\\flux XML};
-
+  \node[boite] (nav) at (0,0)   {Navigateur};
+  \node[boite] (app) at (4.2,0) {\texttt{app}\\port 3000};
+  \node[boite] (fet) at (8.4,0) {\texttt{fetcher}\\port 4000};
+  \node[boite] (apl) at (12.6,0){Apple\\flux XML};
   \draw[fleche] ([yshift=2.5mm]nav.east) -- node[etiq, above]{GET /} ([yshift=2.5mm]app.west);
   \draw[retour] ([yshift=-2.5mm]app.west) -- node[etiq, below]{HTML} ([yshift=-2.5mm]nav.east);
   \draw[fleche] ([yshift=2.5mm]app.east) -- node[etiq, above]{/songs} ([yshift=2.5mm]fet.west);
   \draw[retour] ([yshift=-2.5mm]fet.west) -- node[etiq, below]{JSON} ([yshift=-2.5mm]app.east);
   \draw[fleche] ([yshift=2.5mm]fet.east) -- node[etiq, above]{requête} ([yshift=2.5mm]apl.west);
   \draw[retour] ([yshift=-2.5mm]apl.west) -- node[etiq, below]{XML} ([yshift=-2.5mm]fet.east);
-
   \node[draw, dotted, thick, fit=(app)(fet), inner sep=4mm,
     label={[font=\small]above:Réseau Docker Compose}] {};
 \end{tikzpicture}
 \caption{Architecture de l'application}
-\label{fig:architecture}
 \end{figure}
 
 \section{Dockerfile}
-Un Dockerfile contient les instructions de construction d'une image. Docker les
-exécute de haut en bas. Le listing~\ref{lst:dockerfile} correspond au service
-\texttt{app}.
+Un Dockerfile décrit les étapes de construction d'une image. Le
+listing~\ref{lst:dockerfile} correspond au service \texttt{app} ; celui de
+\texttt{fetcher} est identique, avec le port 4000.
 
 \begin{lstlisting}[caption={Fichier app/Dockerfile}, label={lst:dockerfile}]
 FROM node:22-alpine
 WORKDIR /app
 
-# Dependances d'abord pour profiter du cache Docker
 COPY package.json ./
 RUN npm install --omit=dev
 
@@ -111,62 +90,26 @@ EXPOSE 3000
 CMD ["node", "server.js"]
 \end{lstlisting}
 
-\begin{table}[H]
-\centering
-\begin{tabular}{lp{11.5cm}}
-\toprule
-\textbf{Instruction} & \textbf{Rôle} \\
-\midrule
-\texttt{FROM}    & Image de base : Node.js 22 sur la distribution légère Alpine Linux. \\
-\texttt{WORKDIR} & Définit le répertoire de travail dans l'image. \\
-\texttt{COPY}    & Copie des fichiers de la machine hôte vers l'image. \\
-\texttt{RUN}     & Installe les dépendances pendant la construction. \\
-\texttt{USER}    & Exécute l'application sans les droits administrateur. \\
-\texttt{EXPOSE}  & Documente le port utilisé, sans le publier sur la machine hôte. \\
-\texttt{CMD}     & Définit la commande exécutée au démarrage du conteneur. \\
-\bottomrule
-\end{tabular}
-\caption{Instructions du Dockerfile}
-\end{table}
-
-\subsection{Les couches de l'image}
-La figure~\ref{fig:couches} montre l'empilement des principales étapes de
-construction. Le fichier \texttt{package.json} est copié avant le code source :
-lorsque seul \texttt{server.js} est modifié, Docker réutilise le cache et ne
-réinstalle pas les dépendances.
-
-\begin{figure}[H]
-\centering
-\begin{tikzpicture}[couche/.style={draw, minimum width=7cm, minimum height=6.5mm,
-    font=\small\ttfamily}]
-  \node[couche] (a) at (0,0)    {FROM node:22-alpine};
-  \node[couche] (b) at (0,0.65) {WORKDIR /app};
-  \node[couche] (c) at (0,1.3)  {COPY package.json};
-  \node[couche] (d) at (0,1.95) {RUN npm install};
-  \node[couche] (e) at (0,2.6)  {COPY server.js};
-  \draw[fleche] (-4,-0.3) -- node[etiq, left]{ordre de\\construction} (-4,2.9);
-  \node[etiq, right=3mm of e] {modifiée souvent};
-  \node[etiq, right=3mm of c] {modifiée rarement};
-\end{tikzpicture}
-\caption{Couches de l'image du service \texttt{app}}
-\label{fig:couches}
-\end{figure}
-
-Le Dockerfile du service \texttt{fetcher} suit le même modèle, avec l'instruction
-\texttt{EXPOSE 4000}. Dans les deux dossiers, un fichier \texttt{.dockerignore}
-exclut \texttt{node\_modules} du contexte de construction.
+\begin{itemize}
+  \item \texttt{FROM} : image de base (Node.js 22 sur Alpine Linux, une distribution légère) ;
+  \item \texttt{WORKDIR} : répertoire de travail dans l'image ;
+  \item \texttt{COPY} et \texttt{RUN} : copie des fichiers et installation des
+        dépendances. \texttt{package.json} est copié avant le code, ce qui permet à
+        Docker de réutiliser le cache quand seul le code change ;
+  \item \texttt{USER} : exécution sans droits administrateur ;
+  \item \texttt{EXPOSE} : port utilisé par l'application ;
+  \item \texttt{CMD} : commande lancée au démarrage du conteneur.
+\end{itemize}
 
 \section{Docker Compose}
-Docker Compose permet de décrire et de lancer plusieurs conteneurs à partir d'un
-seul fichier (listing~\ref{lst:compose}).
+Docker Compose décrit et lance les deux conteneurs à partir d'un seul fichier
+(listing~\ref{lst:compose}).
 
 \begin{lstlisting}[caption={Fichier docker-compose.yml}, label={lst:compose}]
 services:
-  # Va chercher les chansons chez Apple (aucun port publie)
   fetcher:
     build: ./fetcher
 
-  # Affiche les chansons
   app:
     build: ./app
     ports:
@@ -177,125 +120,40 @@ services:
       - fetcher
 \end{lstlisting}
 
-\begin{table}[H]
-\centering
-\begin{tabular}{lp{11.5cm}}
-\toprule
-\textbf{Clé} & \textbf{Rôle} \\
-\midrule
-\texttt{services}    & Liste des conteneurs de l'application. \\
-\texttt{build}       & Dossier contenant le Dockerfile à construire. \\
-\texttt{ports}       & Relie le port 3000 de l'hôte à celui du conteneur. \\
-\texttt{environment} & Transmet à \texttt{app} l'adresse du service \texttt{fetcher}. \\
-\texttt{depends\_on} & Démarre \texttt{fetcher} avant \texttt{app}, sans attendre qu'il soit prêt. \\
-\bottomrule
-\end{tabular}
-\caption{Éléments du fichier Docker Compose}
-\end{table}
-
-\subsection{Communication entre les conteneurs}
-Compose crée un réseau commun dans lequel chaque service est joignable par son nom.
-L'application appelle donc \texttt{http://fetcher:4000/songs} sans connaître
-l'adresse IP du conteneur. Le port 4000 n'étant pas publié, seule l'application est
-accessible depuis la machine hôte.
-
-\section{Explication du code de l'application}
-Cette section présente trois notions utilisées dans le fichier \texttt{app/server.js}.
-
-\subsection{Rôle de \texttt{app.get()}}
-La méthode \texttt{app.get(chemin, fonction)} définit une \emph{route} Express :
-lorsque le navigateur envoie une requête HTTP \texttt{GET} vers le chemin indiqué,
-la fonction associée est exécutée. Elle reçoit deux objets : \texttt{req}, qui
-contient la requête reçue, et \texttt{res}, qui permet de construire la réponse.
-
-\begin{lstlisting}[caption={Routes définies dans app/server.js}, label={lst:routes}]
-app.get('/api/songs', async (req, res) => { ... });
-app.get('/',          async (req, res) => { ... });
-\end{lstlisting}
-
-Dans l'application, la route \texttt{GET /} renvoie la page HTML contenant le
-classement, et la route \texttt{GET /api/songs} renvoie les chansons au format JSON.
-
-\subsection{Les mots-clés \texttt{async} et \texttt{await}}
-La récupération des chansons nécessite un appel réseau, dont la durée n'est pas
-connue à l'avance. Les mots-clés \texttt{async} et \texttt{await} permettent
-d'écrire ce traitement de façon lisible :
 \begin{itemize}
-  \item \texttt{async}, placé devant une fonction, l'autorise à utiliser
-        \texttt{await} et lui fait toujours renvoyer une promesse (\emph{Promise}) ;
-  \item \texttt{await} suspend l'exécution de la fonction jusqu'à l'obtention du
-        résultat, sans bloquer le serveur, qui peut traiter d'autres requêtes
-        pendant ce temps.
+  \item \texttt{build} : dossier contenant le Dockerfile à construire ;
+  \item \texttt{ports} : relie le port 3000 de la machine à celui du conteneur ;
+  \item \texttt{environment} : transmet à \texttt{app} l'adresse de \texttt{fetcher} ;
+  \item \texttt{depends\_on} : démarre \texttt{fetcher} avant \texttt{app}.
 \end{itemize}
 
-\begin{lstlisting}[caption={Utilisation de async et await}, label={lst:async}]
-async function getTopSongs() {
-  const response = await fetch(`${FETCHER_URL}/songs`);
-  return response.json();
-}
-\end{lstlisting}
+Compose crée un réseau commun où chaque service est joignable par son nom :
+\texttt{app} appelle \texttt{http://fetcher:4000/songs}. Le port 4000 n'étant pas
+publié, seule l'application est accessible depuis la machine.
 
-Chaque route est protégée par un bloc \texttt{try/catch} : si le service
-\texttt{fetcher} ne répond pas, l'application renvoie une erreur HTTP 502 au lieu
-de s'arrêter.
-
-\subsection{Différence entre \texttt{response.json()} et \texttt{res.json()}}
-Ces deux méthodes portent des noms proches mais appartiennent à deux objets
-différents (tableau~\ref{tab:json}).
-
-\begin{table}[H]
-\centering
-\begin{tabular}{lp{5.2cm}p{5.2cm}}
-\toprule
- & \texttt{response.json()} & \texttt{res.json(donnees)} \\
-\midrule
-Objet     & Réponse \emph{reçue} du service \texttt{fetcher} (via \texttt{fetch}) & Réponse \emph{envoyée} par l'application au navigateur \\
-Rôle      & Lit le corps de la réponse et le convertit en objet JavaScript & Convertit un objet en JSON et l'envoie au client \\
-Sens      & Entrant & Sortant \\
-\texttt{await} & Nécessaire (lecture asynchrone) & Inutile \\
-\bottomrule
-\end{tabular}
-\caption{Comparaison de \texttt{response.json()} et \texttt{res.json()}}
-\label{tab:json}
-\end{table}
-
-\begin{lstlisting}[caption={Les deux méthodes dans un même traitement}, label={lst:json}]
-const response = await fetch(url);   // appel du fetcher
-const songs = await response.json(); // lecture du JSON recu
-res.json(songs);                     // envoi du JSON au navigateur
-\end{lstlisting}
-
-La méthode \texttt{res.json()} définit également l'en-tête HTTP
-\texttt{Content-Type: application/json}.
+\section{Notions du code}
+\begin{itemize}
+  \item \texttt{app.get(chemin, fonction)} définit une route Express : la fonction
+        est exécutée quand le navigateur envoie une requête \texttt{GET} vers ce
+        chemin. Elle reçoit \texttt{req} (la requête) et \texttt{res} (la réponse) ;
+  \item \texttt{async} permet d'utiliser \texttt{await} dans une fonction ;
+        \texttt{await} attend le résultat d'une opération asynchrone (ici l'appel
+        réseau) sans bloquer le serveur ;
+  \item \texttt{response.json()} \emph{lit} la réponse reçue du \texttt{fetcher} et
+        la convertit en objet JavaScript, alors que \texttt{res.json(donnees)}
+        \emph{envoie} un objet au navigateur au format JSON.
+\end{itemize}
 
 \section{Exécution}
-Les commandes, définies dans le fichier \texttt{package.json} à la racine du projet,
-sont résumées dans le tableau~\ref{tab:commandes}.
-
-\begin{table}[H]
-\centering
-\begin{tabular}{lll}
-\toprule
-\textbf{Commande} & \textbf{Commande Docker} & \textbf{Rôle} \\
-\midrule
-\texttt{npm run dev}  & \texttt{docker compose up --build} & Construire et démarrer \\
-\texttt{npm run logs} & \texttt{docker compose logs -f}    & Suivre les journaux \\
-\texttt{npm run stop} & \texttt{docker compose down}       & Arrêter et supprimer \\
-\bottomrule
-\end{tabular}
-\caption{Commandes d'exécution}
-\label{tab:commandes}
-\end{table}
-
-Après le démarrage, la page web est disponible à l'adresse
-\url{http://localhost:3000} et les données JSON à l'adresse
-\url{http://localhost:3000/api/songs}.
+La commande \texttt{npm run dev} (qui exécute \texttt{docker compose up --build})
+construit les images et démarre les conteneurs. La page est alors disponible sur
+\url{http://localhost:3000} et les données JSON sur
+\url{http://localhost:3000/api/songs}. La commande \texttt{npm run stop} arrête
+les conteneurs.
 
 \section{Conclusion}
 Les deux conteneurs ont été construits et lancés avec Docker Compose, et
-l'application a renvoyé les dix chansons attendues. Ce travail pratique a permis
-d'appliquer l'écriture d'un Dockerfile, l'organisation de plusieurs services avec
-Compose et la communication entre conteneurs. La séparation des rôles permet de
-changer la source des données sans modifier l'affichage.
+l'application a renvoyé les dix chansons attendues. La séparation des rôles permet
+de changer la source des données sans modifier l'affichage.
 
 \end{document}
