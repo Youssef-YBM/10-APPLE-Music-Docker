@@ -188,6 +188,45 @@ et \texttt{SPOTIFY\_CLIENT\_SECRET}.
         \texttt{Provider}.
 \end{itemize}
 
+\subsection{Lire la réponse de \texttt{fetch}}
+L'appel \texttt{await fetch(url)} renvoie un objet \texttt{Response}. Son corps se
+lit avec une méthode choisie selon le format reçu (tableau~\ref{tab:response}).
+Toutes sont asynchrones et s'utilisent donc avec \texttt{await}.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{llp{4.3cm}p{3.2cm}}
+\toprule
+\textbf{Méthode} & \textbf{Résultat} & \textbf{Usage} & \textbf{Dans le projet} \\
+\midrule
+\texttt{json()}        & Objet JavaScript & Réponse d'une API au format JSON & Spotify \\
+\texttt{text()}        & Chaîne de caractères & XML, HTML ou texte brut & iTunes (XML) \\
+\texttt{blob()}        & \texttt{Blob} & Fichier avec son type (image, PDF) & Non utilisée \\
+\texttt{arrayBuffer()} & \texttt{ArrayBuffer} & Octets bruts (audio, traitement binaire) & Non utilisée \\
+\texttt{formData()}    & \texttt{FormData} & Données de formulaire & Non utilisée \\
+\bottomrule
+\end{tabular}
+\caption{Méthodes de lecture de l'objet \texttt{Response}}
+\label{tab:response}
+\end{table}
+
+Le corps ne peut être lu \emph{qu'une seule fois}. L'objet \texttt{Response}
+fournit aussi des informations sur la réponse :
+\begin{itemize}
+  \item \texttt{response.ok} : \texttt{true} si le code HTTP est compris entre 200 et 299 ;
+  \item \texttt{response.status} : code HTTP (200, 404, 502, \dots) ;
+  \item \texttt{response.statusText} : message associé au code (\og OK \fg, \og Not Found \fg) ;
+  \item \texttt{response.headers} : en-têtes HTTP, par exemple le type de contenu.
+\end{itemize}
+
+\begin{lstlisting}[caption={Lecture d'une réponse XML puis JSON}, label={lst:response}]
+// iTunes : le flux est du XML, on le lit comme du texte
+const xml = await (await fetch(urlApple)).text();
+
+// Spotify : la reponse est du JSON, on la convertit en objet
+const donnees = await (await fetch(urlSpotify)).json();
+\end{lstlisting}
+
 \section{Machines virtuelles et conteneurs}
 Une machine virtuelle (VM) et un conteneur isolent tous deux une application, mais
 à des niveaux différents (figure~\ref{fig:vm}).
