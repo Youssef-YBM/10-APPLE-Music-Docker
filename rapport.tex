@@ -199,6 +199,75 @@ L'application appelle donc \texttt{http://fetcher:4000/songs} sans connaître
 l'adresse IP du conteneur. Le port 4000 n'étant pas publié, seule l'application est
 accessible depuis la machine hôte.
 
+\section{Explication du code de l'application}
+Cette section présente trois notions utilisées dans le fichier \texttt{app/server.js}.
+
+\subsection{Rôle de \texttt{app.get()}}
+La méthode \texttt{app.get(chemin, fonction)} définit une \emph{route} Express :
+lorsque le navigateur envoie une requête HTTP \texttt{GET} vers le chemin indiqué,
+la fonction associée est exécutée. Elle reçoit deux objets : \texttt{req}, qui
+contient la requête reçue, et \texttt{res}, qui permet de construire la réponse.
+
+\begin{lstlisting}[caption={Routes définies dans app/server.js}, label={lst:routes}]
+app.get('/api/songs', async (req, res) => { ... });
+app.get('/',          async (req, res) => { ... });
+\end{lstlisting}
+
+Dans l'application, la route \texttt{GET /} renvoie la page HTML contenant le
+classement, et la route \texttt{GET /api/songs} renvoie les chansons au format JSON.
+
+\subsection{Les mots-clés \texttt{async} et \texttt{await}}
+La récupération des chansons nécessite un appel réseau, dont la durée n'est pas
+connue à l'avance. Les mots-clés \texttt{async} et \texttt{await} permettent
+d'écrire ce traitement de façon lisible :
+\begin{itemize}
+  \item \texttt{async}, placé devant une fonction, l'autorise à utiliser
+        \texttt{await} et lui fait toujours renvoyer une promesse (\emph{Promise}) ;
+  \item \texttt{await} suspend l'exécution de la fonction jusqu'à l'obtention du
+        résultat, sans bloquer le serveur, qui peut traiter d'autres requêtes
+        pendant ce temps.
+\end{itemize}
+
+\begin{lstlisting}[caption={Utilisation de async et await}, label={lst:async}]
+async function getTopSongs() {
+  const response = await fetch(`${FETCHER_URL}/songs`);
+  return response.json();
+}
+\end{lstlisting}
+
+Chaque route est protégée par un bloc \texttt{try/catch} : si le service
+\texttt{fetcher} ne répond pas, l'application renvoie une erreur HTTP 502 au lieu
+de s'arrêter.
+
+\subsection{Différence entre \texttt{response.json()} et \texttt{res.json()}}
+Ces deux méthodes portent des noms proches mais appartiennent à deux objets
+différents (tableau~\ref{tab:json}).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lp{5.2cm}p{5.2cm}}
+\toprule
+ & \texttt{response.json()} & \texttt{res.json(donnees)} \\
+\midrule
+Objet     & Réponse \emph{reçue} du service \texttt{fetcher} (via \texttt{fetch}) & Réponse \emph{envoyée} par l'application au navigateur \\
+Rôle      & Lit le corps de la réponse et le convertit en objet JavaScript & Convertit un objet en JSON et l'envoie au client \\
+Sens      & Entrant & Sortant \\
+\texttt{await} & Nécessaire (lecture asynchrone) & Inutile \\
+\bottomrule
+\end{tabular}
+\caption{Comparaison de \texttt{response.json()} et \texttt{res.json()}}
+\label{tab:json}
+\end{table}
+
+\begin{lstlisting}[caption={Les deux méthodes dans un même traitement}, label={lst:json}]
+const response = await fetch(url);   // appel du fetcher
+const songs = await response.json(); // lecture du JSON recu
+res.json(songs);                     // envoi du JSON au navigateur
+\end{lstlisting}
+
+La méthode \texttt{res.json()} définit également l'en-tête HTTP
+\texttt{Content-Type: application/json}.
+
 \section{Exécution}
 Les commandes, définies dans le fichier \texttt{package.json} à la racine du projet,
 sont résumées dans le tableau~\ref{tab:commandes}.
