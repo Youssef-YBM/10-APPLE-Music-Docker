@@ -1,11 +1,16 @@
 {
-  "name": "tp1",
-  "version": "1.0.0",
+  "name": "top10-songs",
+  "version": "2.0.0",
   "private": true,
+  "main": "src/server.js",
   "scripts": {
-    "dev": "docker compose up --build",
-    "stop": "docker compose down",
-    "reset": "docker compose down -v",
-    "logs": "docker compose logs -f"
+    "start": "node src/server.js",
+    "build": "docker build -t top10 .",
+    "dev": "docker build -t top10 . && docker run --rm --name top10 -p 3000:3000 -e SPOTIFY_CLIENT_ID -e SPOTIFY_CLIENT_SECRET -e SPOTIFY_PLAYLIST_ID top10",
+    "stop": "docker stop top10"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "fast-xml-parser": "^4.5.0"
   }
 }

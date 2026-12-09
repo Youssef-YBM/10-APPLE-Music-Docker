@@ -8,9 +8,12 @@
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,fit,babel}
 \usepackage{listings}
+\usepackage{booktabs}
 \usepackage{float}
 \usepackage{fancyhdr}
 \usepackage[hidelinks]{hyperref}
+
+\addto\captionsfrench{\renewcommand{\tablename}{Tableau}}
 
 \pagestyle{fancy}
 \fancyhf{}
@@ -38,7 +41,15 @@
   etiq/.style={font=\scriptsize, align=center}
 }
 
-\title{Application multi-conteneurs avec Docker Compose}
+% Classe UML : nom, attributs, méthodes
+\newcommand{\classe}[3]{%
+  \begin{tabular}{|p{3.5cm}|}\hline
+  \centering\textbf{#1}\tabularnewline \hline
+  \raggedright\ttfamily #2\tabularnewline \hline
+  \raggedright\ttfamily #3\tabularnewline \hline
+  \end{tabular}}
+
+\title{Application de classement musical\\dans un conteneur Docker}
 \author{ERRAMI YOUSSEF\\[2pt] \small TP1 -- Virtualisation}
 \date{\today}
 
@@ -47,47 +58,84 @@
 \thispagestyle{fancy}
 
 \section{Introduction}
-L'application affiche les dix premières chansons du classement iTunes. Elle est
-composée de deux conteneurs : \texttt{fetcher}, qui récupère le flux XML d'Apple
-et le convertit en JSON, et \texttt{app}, qui interroge \texttt{fetcher} et affiche
-les chansons dans une page web. La source des données est
-\url{http://ax.itunes.apple.com/WebObjects/MZStoreServices.woa/ws/RSS/topsongs/limit=10/xml}.
+L'application affiche les dix premières chansons d'un classement musical. Elle
+fonctionne dans \textbf{un seul conteneur} Docker, construit à partir d'une seule
+image. Les chansons proviennent de sources interchangeables appelées
+\emph{providers} : iTunes (flux XML d'Apple) et Spotify (API Web). Ajouter une
+nouvelle source ne demande que d'écrire une nouvelle classe.
+
+\section{Architecture}
+Le serveur Express reçoit la requête du navigateur, choisit le provider demandé
+(paramètre \texttt{?provider=}) et lui demande les chansons
+(figure~\ref{fig:architecture}).
 
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}
-  \node[boite] (nav) at (0,0)   {Navigateur};
-  \node[boite] (app) at (4.2,0) {\texttt{app}\\port 3000};
-  \node[boite] (fet) at (8.4,0) {\texttt{fetcher}\\port 4000};
-  \node[boite] (apl) at (12.6,0){Apple\\flux XML};
-  \draw[fleche] ([yshift=2.5mm]nav.east) -- node[etiq, above]{GET /} ([yshift=2.5mm]app.west);
-  \draw[retour] ([yshift=-2.5mm]app.west) -- node[etiq, below]{HTML} ([yshift=-2.5mm]nav.east);
-  \draw[fleche] ([yshift=2.5mm]app.east) -- node[etiq, above]{/songs} ([yshift=2.5mm]fet.west);
-  \draw[retour] ([yshift=-2.5mm]fet.west) -- node[etiq, below]{JSON} ([yshift=-2.5mm]app.east);
-  \draw[fleche] ([yshift=2.5mm]fet.east) -- node[etiq, above]{requête} ([yshift=2.5mm]apl.west);
-  \draw[retour] ([yshift=-2.5mm]apl.west) -- node[etiq, below]{XML} ([yshift=-2.5mm]fet.east);
-  \node[draw, dotted, thick, fit=(app)(fet), inner sep=4mm,
-    label={[font=\small]above:Réseau Docker Compose}] {};
+  \node[boite] (nav) at (0,0)     {Navigateur};
+  \node[boite] (srv) at (4.2,0)   {Serveur\\Express};
+  \node[boite] (itu) at (8.4,1.2) {\texttt{ItunesProvider}};
+  \node[boite] (spo) at (8.4,-1.2){\texttt{SpotifyProvider}};
+  \node[boite] (apl) at (12.8,1.2) {Apple\\flux XML};
+  \node[boite] (api) at (12.8,-1.2){Spotify\\API Web};
+
+  \draw[fleche] ([yshift=2.5mm]nav.east) -- node[etiq, above]{GET /} ([yshift=2.5mm]srv.west);
+  \draw[retour] ([yshift=-2.5mm]srv.west) -- node[etiq, below]{HTML} ([yshift=-2.5mm]nav.east);
+  \draw[fleche] (srv.north east) -- (itu.west);
+  \draw[fleche] (srv.south east) -- (spo.west);
+  \draw[fleche] (itu.east) -- node[etiq, above]{requête} (apl.west);
+  \draw[fleche] (spo.east) -- node[etiq, below]{requête} (api.west);
+
+  \node[draw, dotted, thick, fit=(srv)(itu)(spo), inner sep=4mm,
+    label={[font=\small]above:Conteneur \texttt{top10} (port 3000)}] {};
 \end{tikzpicture}
 \caption{Architecture de l'application}
+\label{fig:architecture}
+\end{figure}
+
+\section{Diagramme de classes}
+La figure~\ref{fig:classes} présente la conception objet. La classe abstraite
+\texttt{Provider} définit le contrat commun et gère un cache de dix minutes ;
+chaque source en hérite et redéfinit uniquement \texttt{fetchTopSongs()}. Le
+serveur ne connaît que \texttt{Provider} : il fonctionne avec n'importe quelle
+source (polymorphisme). Le diagramme est aussi fourni au format PlantUML dans le
+fichier \texttt{docs/classes.puml}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+  \node[inner sep=0] (srv) at (0,0) {\classe{Server}{registry}{GET /api/songs\newline GET /}};
+  \node[inner sep=0] (reg) at (0,-4.4) {\classe{ProviderRegistry}{- providers : Map}{+ register(provider)\newline + get(name)\newline + names()}};
+  \node[inner sep=0] (pro) at (5.9,-4.4) {\classe{\textit{Provider}}{+ name\newline \# cacheMs\newline - cache}{+ getTopSongs()\newline \textit{\# fetchTopSongs()}}};
+  \node[inner sep=0] (son) at (11.9,-4.4) {\classe{Song}{+ rank\newline + title\newline + artist\newline + image\newline + url}{~}};
+  \node[inner sep=0] (itu) at (2.6,-9.8) {\classe{ItunesProvider}{- feedUrl\newline - parser}{\# fetchTopSongs()\newline - parseSongs(xml)}};
+  \node[inner sep=0] (spo) at (9.2,-9.8) {\classe{SpotifyProvider}{- clientId\newline - clientSecret\newline - playlistId\newline - token}{\# fetchTopSongs()\newline - getToken()}};
+
+  \draw[fleche] (srv.south) -- node[right, etiq]{utilise} (reg.north);
+  \draw[{Diamond[open,length=3mm,width=2.4mm]}-] (reg.east) -- node[above, etiq]{1..*} (pro.west);
+  \draw[retour] (pro.east) -- node[above, etiq]{«crée»} (son.west);
+  \draw[-{Triangle[open,length=3.2mm,width=3mm]}] (itu.north) -- ++(0,0.9) -| (pro.south);
+  \draw[-{Triangle[open,length=3.2mm,width=3mm]}] (spo.north) -- ++(0,0.9) -| (pro.south);
+\end{tikzpicture}
+\caption{Diagramme de classes (la classe abstraite et sa méthode abstraite sont en italique)}
+\label{fig:classes}
 \end{figure}
 
 \section{Dockerfile}
-Un Dockerfile décrit les étapes de construction d'une image. Le
-listing~\ref{lst:dockerfile} correspond au service \texttt{app} ; celui de
-\texttt{fetcher} est identique, avec le port 4000.
+Un Dockerfile décrit les étapes de construction d'une image
+(listing~\ref{lst:dockerfile}).
 
-\begin{lstlisting}[caption={Fichier app/Dockerfile}, label={lst:dockerfile}]
+\begin{lstlisting}[caption={Fichier Dockerfile}, label={lst:dockerfile}]
 FROM node:22-alpine
 WORKDIR /app
 
 COPY package.json ./
 RUN npm install --omit=dev
 
-COPY server.js ./
+COPY src ./src
 USER node
 EXPOSE 3000
-CMD ["node", "server.js"]
+CMD ["node", "src/server.js"]
 \end{lstlisting}
 
 \begin{itemize}
@@ -101,35 +149,28 @@ CMD ["node", "server.js"]
   \item \texttt{CMD} : commande lancée au démarrage du conteneur.
 \end{itemize}
 
-\section{Docker Compose}
-Docker Compose décrit et lance les deux conteneurs à partir d'un seul fichier
-(listing~\ref{lst:compose}).
+\section{Exécution}
+Un seul conteneur étant nécessaire, Docker Compose n'est plus utilisé : deux
+commandes suffisent (listing~\ref{lst:run}).
 
-\begin{lstlisting}[caption={Fichier docker-compose.yml}, label={lst:compose}]
-services:
-  fetcher:
-    build: ./fetcher
-
-  app:
-    build: ./app
-    ports:
-      - "3000:3000"
-    environment:
-      FETCHER_URL: http://fetcher:4000
-    depends_on:
-      - fetcher
+\begin{lstlisting}[caption={Construction et lancement}, label={lst:run}]
+docker build -t top10 .
+docker run --rm --name top10 -p 3000:3000 top10
 \end{lstlisting}
 
 \begin{itemize}
-  \item \texttt{build} : dossier contenant le Dockerfile à construire ;
-  \item \texttt{ports} : relie le port 3000 de la machine à celui du conteneur ;
-  \item \texttt{environment} : transmet à \texttt{app} l'adresse de \texttt{fetcher} ;
-  \item \texttt{depends\_on} : démarre \texttt{fetcher} avant \texttt{app}.
+  \item \texttt{-t top10} : nom de l'image construite ;
+  \item \texttt{--name top10} : nom du conteneur ;
+  \item \texttt{-p 3000:3000} : relie le port 3000 de la machine à celui du conteneur ;
+  \item \texttt{--rm} : supprime le conteneur à son arrêt.
 \end{itemize}
 
-Compose crée un réseau commun où chaque service est joignable par son nom :
-\texttt{app} appelle \texttt{http://fetcher:4000/songs}. Le port 4000 n'étant pas
-publié, seule l'application est accessible depuis la machine.
+La commande \texttt{npm run dev} exécute ces deux commandes, et \texttt{npm run stop}
+arrête le conteneur. La page est disponible sur \url{http://localhost:3000}
+(\texttt{?provider=spotify} pour changer de source) et les données JSON sur
+\url{http://localhost:3000/api/songs}. Le provider Spotify nécessite des clés
+d'API, transmises par les variables d'environnement \texttt{SPOTIFY\_CLIENT\_ID}
+et \texttt{SPOTIFY\_CLIENT\_SECRET}.
 
 \section{Notions du code}
 \begin{itemize}
@@ -139,21 +180,78 @@ publié, seule l'application est accessible depuis la machine.
   \item \texttt{async} permet d'utiliser \texttt{await} dans une fonction ;
         \texttt{await} attend le résultat d'une opération asynchrone (ici l'appel
         réseau) sans bloquer le serveur ;
-  \item \texttt{response.json()} \emph{lit} la réponse reçue du \texttt{fetcher} et
+  \item \texttt{response.json()} \emph{lit} la réponse reçue d'une API externe et
         la convertit en objet JavaScript, alors que \texttt{res.json(donnees)}
-        \emph{envoie} un objet au navigateur au format JSON.
+        \emph{envoie} un objet au navigateur au format JSON ;
+  \item \texttt{class B extends A} fait hériter la classe \texttt{B} de \texttt{A} :
+        \texttt{ItunesProvider} et \texttt{SpotifyProvider} héritent de
+        \texttt{Provider}.
 \end{itemize}
 
-\section{Exécution}
-La commande \texttt{npm run dev} (qui exécute \texttt{docker compose up --build})
-construit les images et démarre les conteneurs. La page est alors disponible sur
-\url{http://localhost:3000} et les données JSON sur
-\url{http://localhost:3000/api/songs}. La commande \texttt{npm run stop} arrête
-les conteneurs.
+\section{Machines virtuelles et conteneurs}
+Une machine virtuelle (VM) et un conteneur isolent tous deux une application, mais
+à des niveaux différents (figure~\ref{fig:vm}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[couche/.style={draw, minimum height=0.7cm, font=\scriptsize, align=center}]
+  % Machines virtuelles
+  \node[font=\small\bfseries] at (0,4.9) {Machines virtuelles};
+  \node[couche, minimum width=6.4cm] at (0,0)   {Matériel};
+  \node[couche, minimum width=6.4cm] at (0,0.8) {Système d'exploitation hôte};
+  \node[couche, minimum width=6.4cm] at (0,1.6) {Hyperviseur};
+  \foreach \x/\nom in {-1.6/A, 1.6/B} {
+    \node[couche, minimum width=3.0cm] at (\x,2.4) {OS invité complet};
+    \node[couche, minimum width=3.0cm] at (\x,3.2) {Bibliothèques};
+    \node[couche, minimum width=3.0cm] at (\x,4.0) {Application \nom};
+  }
+  % Conteneurs
+  \begin{scope}[xshift=8cm]
+    \node[font=\small\bfseries] at (0,4.9) {Conteneurs};
+    \node[couche, minimum width=6.4cm] at (0,0)   {Matériel};
+    \node[couche, minimum width=6.4cm] at (0,0.8) {Système d'exploitation hôte (noyau)};
+    \node[couche, minimum width=6.4cm] at (0,1.6) {Moteur de conteneurs (Docker)};
+    \foreach \x/\nom in {-1.6/A, 1.6/B} {
+      \node[couche, minimum width=3.0cm] at (\x,2.4) {Bibliothèques};
+      \node[couche, minimum width=3.0cm] at (\x,3.2) {Application \nom};
+    }
+  \end{scope}
+\end{tikzpicture}
+\caption{Architecture d'une machine virtuelle et d'un conteneur}
+\label{fig:vm}
+\end{figure}
+
+Chaque VM embarque un système d'exploitation complet, exécuté sur du matériel
+simulé par l'hyperviseur. Les conteneurs partagent au contraire le noyau du système
+hôte et n'embarquent que l'application et ses bibliothèques. Le
+tableau~\ref{tab:comparaison} résume les différences.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lp{5.2cm}p{5.2cm}}
+\toprule
+\textbf{Critère} & \textbf{Machine virtuelle} & \textbf{Conteneur} \\
+\midrule
+Système d'exploitation & Un système invité complet par VM & Noyau de l'hôte partagé \\
+Taille                 & Plusieurs Go & Quelques Mo à quelques centaines de Mo \\
+Démarrage              & Minutes & Secondes \\
+Ressources             & Mémoire et disque réservés pour chaque système & Consommation légère, partagée \\
+Isolation              & Forte, au niveau matériel & Au niveau des processus, plus faible \\
+Portabilité            & Image disque volumineuse & Image légère, exécution identique partout \\
+\bottomrule
+\end{tabular}
+\caption{Comparaison entre machines virtuelles et conteneurs}
+\label{tab:comparaison}
+\end{table}
+
+Les deux technologies sont complémentaires : sous Windows, Docker Desktop exécute
+d'ailleurs les conteneurs Linux dans une machine virtuelle légère.
 
 \section{Conclusion}
-Les deux conteneurs ont été construits et lancés avec Docker Compose, et
-l'application a renvoyé les dix chansons attendues. La séparation des rôles permet
-de changer la source des données sans modifier l'affichage.
+L'application tient dans un seul conteneur et peut changer de source de données
+grâce à l'abstraction \texttt{Provider} : ajouter une source revient à écrire une
+sous-classe, sans modifier le serveur. La comparaison avec les machines virtuelles
+montre l'intérêt des conteneurs : plus légers et plus rapides à démarrer, au prix
+d'une isolation moins forte.
 
 \end{document}

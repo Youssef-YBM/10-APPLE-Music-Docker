@@ -1,0 +1,93 @@
+const express = require('express');
+const ProviderRegistry = require('./providers/ProviderRegistry');
+const ItunesProvider = require('./providers/ItunesProvider');
+const SpotifyProvider = require('./providers/SpotifyProvider');
+
+const registry = new ProviderRegistry([new ItunesProvider(), new SpotifyProvider()]);
+const DEFAULT_PROVIDER = 'itunes';
+
+const app = express();
+
+const escapeHtml = (value) =>
+  String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// Trouve le provider demandé dans l'URL (?provider=spotify)
+function chooseProvider(req, res) {
+  const name = req.query.provider || DEFAULT_PROVIDER;
+  const provider = registry.get(name);
+  if (!provider) {
+    res.status(400).json({ error: `Provider inconnu : ${name}`, disponibles: registry.names() });
+    return null;
+  }
+  return provider;
+}
+
+// API JSON
+app.get('/api/songs', async (req, res) => {
+  const provider = chooseProvider(req, res);
+  if (!provider) return;
+  try {
+    res.json(await provider.getTopSongs());
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+// Page web
+app.get('/', async (req, res) => {
+  const name = req.query.provider || DEFAULT_PROVIDER;
+  const provider = registry.get(name);
+  if (!provider) return res.status(400).send(`Provider inconnu : ${escapeHtml(name)}`);
+
+  const menu = registry
+    .names()
+    .map((n) => (n === name ? `<b>${n}</b>` : `<a href="/?provider=${n}">${n}</a>`))
+    .join(' | ');
+
+  let contenu;
+  try {
+    const songs = await provider.getTopSongs();
+    const lignes = songs
+      .map(
+        (s) => `<tr>
+          <td>${s.rank}</td>
+          <td>${s.image ? `<img src="${escapeHtml(s.image)}" alt="" width="50" height="50">` : ''}</td>
+          <td><a href="${escapeHtml(s.url ?? '#')}" target="_blank" rel="noopener">${escapeHtml(s.title)}</a></td>
+          <td>${escapeHtml(s.artist)}</td>
+        </tr>`
+      )
+      .join('');
+    contenu = `<table>
+      <tr><th>#</th><th></th><th>Titre</th><th>Artiste</th></tr>
+      ${lignes}
+    </table>`;
+  } catch (err) {
+    res.status(502);
+    contenu = `<p class="erreur">Chansons indisponibles : ${escapeHtml(err.message)}</p>`;
+  }
+
+  res.send(`<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Top 10 chansons</title>
+  <style>
+    body { font-family: sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 8px; border-bottom: 1px solid #ddd; text-align: left; }
+    img { border-radius: 6px; display: block; }
+    .erreur { color: #b00020; }
+  </style>
+</head>
+<body>
+  <h1>Top 10 chansons</h1>
+  <p>Source : ${menu}</p>
+  ${contenu}
+</body>
+</html>`);
+});
+
+app.listen(3000, () => console.log('App disponible sur http://localhost:3000'));
+
+// Arrêt rapide avec "docker stop"
+process.on('SIGTERM', () => process.exit(0));

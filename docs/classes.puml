@@ -1,0 +1,62 @@
+@startuml classes
+title Diagramme de classes - Top 10 chansons
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam monochrome true
+
+class Song {
+  + rank : number
+  + title : string
+  + artist : string
+  + image : string
+  + url : string
+}
+
+abstract class Provider {
+  + name : string
+  # cacheMs : number
+  - cache : Cache
+  + getTopSongs() : Promise<Song[]>
+  # {abstract} fetchTopSongs() : Promise<Song[]>
+}
+
+class ItunesProvider {
+  - feedUrl : string
+  - parser : XMLParser
+  # fetchTopSongs() : Promise<Song[]>
+  - parseSongs(xml : string) : Song[]
+}
+
+class SpotifyProvider {
+  - clientId : string
+  - clientSecret : string
+  - playlistId : string
+  - token : Token
+  - getToken() : Promise<string>
+  # fetchTopSongs() : Promise<Song[]>
+}
+
+class ProviderRegistry {
+  - providers : Map<string, Provider>
+  + register(provider : Provider) : void
+  + get(name : string) : Provider
+  + names() : string[]
+}
+
+class Server <<Express>> {
+  + GET /api/songs?provider=
+  + GET /?provider=
+}
+
+Provider <|-- ItunesProvider
+Provider <|-- SpotifyProvider
+Provider ..> Song : <<crée>>
+ProviderRegistry o-- "1..*" Provider
+Server --> ProviderRegistry : utilise
+
+note right of Provider
+  getTopSongs() gère le cache (10 min)
+  puis appelle fetchTopSongs(),
+  redéfinie par chaque provider.
+end note
+@enduml
