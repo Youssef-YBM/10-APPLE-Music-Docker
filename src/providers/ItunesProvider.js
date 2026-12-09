@@ -17,12 +17,14 @@ class ItunesProvider extends Provider {
       removeNSPrefix: true, // <im:name> devient "name"
       parseTagValue: false, // un titre comme "12" reste du texte
       htmlEntities: true,
+      // callback : force ces balises à devenir des tableaux, même s'il n'y en a qu'une
       isArray: (tag) => tag === 'entry' || tag === 'image',
     });
   }
 
   // 1. télécharge le XML d'Apple  2. le convertit en liste de Song
   async fetchTopSongs() {
+    // requête GET (méthode par défaut) ; abandon si Apple ne répond pas en 10 s
     const response = await fetch(this.feedUrl, { signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error(`Apple a répondu ${response.status}`);
     return this.parseSongs(await response.text());
@@ -35,6 +37,7 @@ class ItunesProvider extends Provider {
     const entries = this.parser.parse(cleaned).feed?.entry;
     if (!entries) throw new Error('Flux XML sans chansons');
 
+    // callback de map : transforme chaque entrée XML e (position i) en objet Song
     return entries.slice(0, 10).map(
       (e, i) =>
         new Song({
