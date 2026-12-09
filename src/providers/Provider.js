@@ -17,6 +17,8 @@ class Provider {
     }
     try {
       const songs = await this.fetchTopSongs();
+      // affiche dans la console uniquement les titres (pas toute la réponse)
+      console.log(`[${this.name}] Top 10 : ${songs.map((s) => s.title).join(' | ')}`);
       this.cache = { songs, date: Date.now() };
       return songs;
     } catch (err) {
