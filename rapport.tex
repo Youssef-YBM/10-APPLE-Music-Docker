@@ -66,7 +66,7 @@ nouvelle source ne demande que d'écrire une nouvelle classe.
 
 \section{Architecture}
 Le serveur Express reçoit la requête du navigateur, choisit le provider demandé
-(paramètre \texttt{?provider=}) et lui demande les chansons
+(paramètre \texttt{\string?provider=}) et lui demande les chansons
 (figure~\ref{fig:architecture}).
 
 \begin{figure}[H]
@@ -121,6 +121,53 @@ fichier \texttt{docs/classes.puml}.
 \label{fig:classes}
 \end{figure}
 
+\section{Diagramme de séquence}
+La figure~\ref{fig:sequence} détaille le déroulement d'une requête
+\texttt{GET /\string?provider=itunes}. Le serveur retrouve le provider dans le
+registre, puis lui demande les chansons : si le cache est récent (moins de dix
+minutes), il répond immédiatement ; sinon le provider télécharge le flux XML
+d'Apple et le convertit en objets \texttt{Song}. En cas d'erreur, l'ancienne
+liste est renvoyée si elle existe, sinon le serveur répond par une erreur 502. Le
+diagramme est aussi fourni au format PlantUML (\texttt{docs/sequence.puml}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize, boite/.append style={fill=white, font=\scriptsize, minimum width=2.3cm, minimum height=0.8cm}]
+  % lignes de vie
+  \foreach \x in {0,3.3,6.6,9.9,13.2} \draw[dashed] (\x,-0.5) -- (\x,-10.8);
+  % participants
+  \node[boite] at (0,0)    {Navigateur};
+  \node[boite] at (3.3,0)  {Serveur\\Express};
+  \node[boite] at (6.6,0)  {\texttt{Provider}\\\texttt{Registry}};
+  \node[boite] at (9.9,0)  {\texttt{Itunes}\\\texttt{Provider}};
+  \node[boite] at (13.2,0) {Apple\\flux XML};
+
+  % requête et recherche du provider
+  \draw[fleche] (0,-1.3) -- node[above]{\texttt{GET /\string?provider=itunes}} (3.3,-1.3);
+  \draw[fleche] (3.3,-2.2) -- node[above]{\texttt{get('itunes')}} (6.6,-2.2);
+  \draw[retour] (6.6,-3.0) -- node[above]{\texttt{ItunesProvider}} (3.3,-3.0);
+  \draw[fleche] (3.3,-3.9) -- node[above]{\texttt{getTopSongs()}} (9.9,-3.9);
+
+  % cadre alt
+  \draw (2.55,-4.4) rectangle (14.1,-9.5);
+  \node[draw, fill=white, anchor=north west, inner sep=2pt, font=\scriptsize\bfseries] at (2.55,-4.4) {alt};
+  \node[fill=white, inner sep=1pt, anchor=west] at (3.6,-4.7) {[cache valide (moins de 10 min)]};
+  \draw[retour] (9.9,-5.5) -- node[above]{\texttt{Song[10]} (cache)} (3.3,-5.5);
+  \draw[dashed] (2.55,-6.1) -- (14.1,-6.1);
+  \node[fill=white, inner sep=1pt, anchor=west] at (3.6,-6.4) {[cache vide ou périmé]};
+  \draw[fleche] (9.9,-7.2) -- node[above]{\texttt{fetch(feedUrl)}} (13.2,-7.2);
+  \draw[retour] (13.2,-7.9) -- node[above]{XML} (9.9,-7.9);
+  \draw[fleche] (9.9,-8.4) -- (10.7,-8.4) -- (10.7,-8.85) -- (9.95,-8.85);
+  \node[anchor=west] at (10.8,-8.62) {\texttt{parseSongs(xml)}};
+  \draw[retour] (9.9,-9.2) -- node[above]{\texttt{Song[10]}} (3.3,-9.2);
+
+  % réponse
+  \draw[retour] (3.3,-10.3) -- node[above]{page HTML (200)} (0,-10.3);
+\end{tikzpicture}
+\caption{Diagramme de séquence d'une requête avec le provider iTunes}
+\label{fig:sequence}
+\end{figure}
+
 \section{Dockerfile}
 Un Dockerfile décrit les étapes de construction d'une image
 (listing~\ref{lst:dockerfile}).
@@ -167,7 +214,7 @@ docker run --rm --name top10 -p 3000:3000 top10
 
 La commande \texttt{npm run dev} exécute ces deux commandes, et \texttt{npm run stop}
 arrête le conteneur. La page est disponible sur \url{http://localhost:3000}
-(\texttt{?provider=spotify} pour changer de source) et les données JSON sur
+(\texttt{\string?provider=spotify} pour changer de source) et les données JSON sur
 \url{http://localhost:3000/api/songs}. Le provider Spotify nécessite des clés
 d'API, transmises par les variables d'environnement \texttt{SPOTIFY\_CLIENT\_ID}
 et \texttt{SPOTIFY\_CLIENT\_SECRET}.

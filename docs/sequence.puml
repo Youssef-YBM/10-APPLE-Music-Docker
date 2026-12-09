@@ -1,0 +1,32 @@
+@startuml sequence
+title Diagramme de séquence - GET /?provider=itunes
+skinparam shadowing false
+skinparam monochrome true
+
+actor Navigateur
+participant "Serveur\n(Express)" as S
+participant ProviderRegistry as R
+participant ItunesProvider as P
+participant "Apple\n(flux XML)" as A
+
+Navigateur -> S : GET /?provider=itunes
+S -> R : get('itunes')
+R --> S : ItunesProvider
+S -> P : getTopSongs()
+
+alt cache valide (moins de 10 min)
+  P --> S : Song[10] (cache)
+else cache vide ou périmé
+  P -> A : fetch(feedUrl)
+  A --> P : XML
+  P -> P : parseSongs(xml)
+  P --> S : Song[10]
+end
+
+S --> Navigateur : page HTML (200)
+
+note over P
+  En cas d'erreur : ancienne liste si elle existe,
+  sinon erreur 502 renvoyée au navigateur.
+end note
+@enduml
