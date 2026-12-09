@@ -18,6 +18,7 @@ class SpotifyProvider extends Provider {
     this.token = { value: null, expiresAt: 0 };
   }
 
+  // Demande à Spotify un jeton d'accès (réutilisé tant qu'il est valide)
   async getToken() {
     if (this.token.value && Date.now() < this.token.expiresAt) return this.token.value;
 
@@ -42,6 +43,7 @@ class SpotifyProvider extends Provider {
     return access_token;
   }
 
+  // Lit les 10 premières pistes de la playlist et les convertit en Song
   async fetchTopSongs() {
     const token = await this.getToken();
     const url = `https://api.spotify.com/v1/playlists/${encodeURIComponent(this.playlistId)}/tracks?limit=10`;

@@ -21,12 +21,14 @@ class ItunesProvider extends Provider {
     });
   }
 
+  // 1. télécharge le XML d'Apple  2. le convertit en liste de Song
   async fetchTopSongs() {
     const response = await fetch(this.feedUrl, { signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error(`Apple a répondu ${response.status}`);
     return this.parseSongs(await response.text());
   }
 
+  // Lit le XML et garde les 10 premières entrées
   parseSongs(xml) {
     // <content> répète les infos en HTML et dépasse la limite de sécurité du parseur
     const cleaned = xml.replace(/<content type="html">[\s\S]*?<\/content>/g, '');
