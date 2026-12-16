@@ -43,16 +43,24 @@ class ProviderRegistry {
   + names() : string[]
 }
 
+class MusicController {
+  - registry : ProviderRegistry
+  - defaultProvider : string
+  + getSongs(req, res) : Promise<void>
+  + getPage(req, res) : Promise<void>
+}
+
 class Server <<Express>> {
-  + GET /api/songs?provider=
-  + GET /?provider=
+  + app.get('/api/songs')
+  + app.get('/')
 }
 
 Provider <|-- ItunesProvider
 Provider <|-- SpotifyProvider
 Provider ..> Song : <<crée>>
 ProviderRegistry o-- "1..*" Provider
-Server --> ProviderRegistry : utilise
+Server --> MusicController : appelle
+MusicController --> ProviderRegistry : utilise
 
 note right of Provider
   getTopSongs() gère le cache (10 min)

@@ -33,7 +33,9 @@ la liste du registre dans `src/server.js`.
 ├── package.json
 ├── docs/classes.puml           Diagramme de classes (PlantUML)
 ├── src/
-│   ├── server.js               Serveur Express et routes
+│   ├── server.js               Serveur Express (déclare les routes)
+│   ├── controllers/
+│   │   └── musicController.js  Logique des routes (JSON et page HTML)
 │   └── providers/              Provider, ItunesProvider, SpotifyProvider,
 │                               ProviderRegistry, Song
 └── rapport.tex                 Rapport du TP

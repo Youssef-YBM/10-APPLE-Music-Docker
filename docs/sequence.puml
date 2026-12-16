@@ -4,7 +4,7 @@ skinparam shadowing false
 skinparam monochrome true
 
 actor Navigateur
-participant "Serveur\n(Express)" as S
+participant "Serveur Express\n(MusicController)" as S
 participant ProviderRegistry as R
 participant ItunesProvider as P
 participant "Apple\n(flux XML)" as A
