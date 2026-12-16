@@ -66,7 +66,8 @@ nouvelle source ne demande que d'écrire une nouvelle classe.
 
 \section{Architecture}
 Le serveur Express reçoit la requête du navigateur et la confie au contrôleur
-\texttt{MusicController}, qui choisit le provider demandé
+\texttt{MusicController}. Celui-ci s'occupe uniquement de HTTP : il délègue la
+logique au service \texttt{MusicService}, qui choisit le provider demandé
 (paramètre \texttt{\string?provider=}) et lui demande les chansons
 (figure~\ref{fig:architecture}).
 
@@ -109,18 +110,22 @@ diagramme est aussi fourni au format PlantUML (\texttt{docs/components.puml}).
   \node[comp, minimum width=2.0cm] (nav) at (0,0) {Navigateur};
   \node[comp] (srv) at (3.5,0)  {Serveur Express\\\texttt{(server.js)}};
   \node[comp] (ctl) at (7.0,0)  {\texttt{MusicController}};
-  \node[comp] (reg) at (10.5,0) {\texttt{Provider}\\\texttt{Registry}};
-  \node[comp] (pro) at (10.5,-2.8) {\textit{Provider}\\(classe abstraite)};
-  \node[comp] (itu) at (8.2,-5.6)  {\texttt{ItunesProvider}};
-  \node[comp] (spo) at (12.8,-5.6) {\texttt{SpotifyProvider}};
+  \node[comp] (svc) at (10.5,0) {\texttt{MusicService}};
+  \node[comp] (vue) at (7.0,-2.8) {\texttt{songsPage}\\(vue HTML)};
+  \node[comp] (reg) at (10.5,-2.8) {\texttt{Provider}\\\texttt{Registry}};
+  \node[comp] (pro) at (10.5,-5.6) {\textit{Provider}\\(classe abstraite)};
+  \node[comp] (itu) at (8.2,-8.4)  {\texttt{ItunesProvider}};
+  \node[comp] (spo) at (12.8,-8.4) {\texttt{SpotifyProvider}};
   \node[lib]  (exp) at (3.5,-2.8)  {\texttt{express}};
-  \node[lib]  (xml) at (4.6,-5.6)  {\texttt{fast-xml-parser}};
-  \node[comp, ellipse] (apl) at (8.2,-8.2)  {Apple\\flux XML};
-  \node[comp, ellipse] (api) at (12.8,-8.2) {Spotify\\API Web};
+  \node[lib]  (xml) at (4.6,-8.4)  {\texttt{fast-xml-parser}};
+  \node[comp, ellipse] (apl) at (8.2,-11.0)  {Apple\\flux XML};
+  \node[comp, ellipse] (api) at (12.8,-11.0) {Spotify\\API Web};
 
   \draw[fleche] (nav.east) -- node[above, etiq]{HTTP\\3000} (srv.west);
   \draw[fleche] (srv.east) -- (ctl.west);
-  \draw[fleche] (ctl.east) -- (reg.west);
+  \draw[fleche] (ctl.east) -- (svc.west);
+  \draw[fleche] (ctl.south) -- node[right, etiq]{utilise} (vue.north);
+  \draw[fleche] (svc.south) -- node[right, etiq]{utilise} (reg.north);
   \draw[fleche] (reg.south) -- node[right, etiq]{1..*} (pro.north);
   \draw[-{Triangle[open,length=3mm,width=2.6mm]}, dashed] (itu.north) -- ++(0,0.9) -| (pro.south);
   \draw[-{Triangle[open,length=3mm,width=2.6mm]}, dashed] (spo.north) -- ++(0,0.9) -| (pro.south);
@@ -129,7 +134,7 @@ diagramme est aussi fourni au format PlantUML (\texttt{docs/components.puml}).
   \draw[fleche] (itu.south) -- node[right, etiq]{HTTP (XML)} (apl.north);
   \draw[fleche] (spo.south) -- node[right, etiq]{HTTPS (JSON)} (api.north);
 
-  \node[draw, dotted, thick, fit=(srv)(ctl)(reg)(pro)(itu)(spo)(exp)(xml), inner sep=4mm,
+  \node[draw, dotted, thick, fit=(srv)(ctl)(svc)(vue)(reg)(pro)(itu)(spo)(exp)(xml), inner sep=4mm,
     label={[font=\small]above:Conteneur Docker \texttt{top10}}] {};
 \end{tikzpicture}
 \caption{Diagramme de composants (flèche pleine : appel ; pointillée : dépendance ou héritage)}
@@ -140,27 +145,39 @@ diagramme est aussi fourni au format PlantUML (\texttt{docs/components.puml}).
 La figure~\ref{fig:classes} présente la conception objet. La classe abstraite
 \texttt{Provider} définit le contrat commun et gère un cache de dix minutes ;
 chaque source en hérite et redéfinit uniquement \texttt{fetchTopSongs()}. La
-classe \texttt{MusicController} contient la logique des routes : le serveur Express
-lui délègue chaque requête, et elle choisit le provider dans le registre. Le
-contrôleur ne connaît que \texttt{Provider} : il fonctionne avec n'importe quelle
-source (polymorphisme). Le diagramme est aussi fourni au format PlantUML dans le
+application est découpée en couches, chacune avec une seule responsabilité :
+\begin{itemize}
+  \item \texttt{MusicController} : gère HTTP (lit la requête, choisit le code et le
+        format de la réponse) ;
+  \item \texttt{MusicService} : contient la logique métier (choix du provider,
+        provider par défaut, erreur si le provider est inconnu) ;
+  \item \texttt{songsPage} : la vue, qui construit la page HTML ;
+  \item \texttt{ProviderRegistry} et les providers : accès aux données.
+\end{itemize}
+Chaque couche ne connaît que celle dont elle dépend, et la couche métier ne
+connaît pas HTTP : on peut la tester ou la réutiliser seule. Le service ne connaît
+que \texttt{Provider} : il fonctionne avec n'importe quelle source (polymorphisme). Le diagramme est aussi fourni au format PlantUML dans le
 fichier \texttt{docs/classes.puml}.
 
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}[font=\scriptsize, scale=0.92, every node/.append style={transform shape}]
   \node[inner sep=0] (srv) at (0,0) {\classe{Server}{app}{app.get('/api/songs')\newline app.get('/')}};
-  \node[inner sep=0] (ctl) at (5.2,0) {\classe{MusicController}{- registry\newline - defaultProvider}{+ getSongs(req, res)\newline + getPage(req, res)}};
-  \node[inner sep=0] (son) at (10.4,0) {\classe{Song}{+ rank\newline + title\newline + artist\newline + image\newline + url}{~}};
-  \node[inner sep=0] (reg) at (5.2,-5.6) {\classe{ProviderRegistry}{- providers : Map}{+ register(provider)\newline + get(name)\newline + names()}};
-  \node[inner sep=0] (pro) at (10.4,-5.6) {\classe{\textit{Provider}}{+ name\newline \# cacheMs\newline - cache}{+ getTopSongs()\newline \textit{\# fetchTopSongs()}}};
-  \node[inner sep=0] (itu) at (7.9,-11.3) {\classe{ItunesProvider}{- feedUrl\newline - parser}{\# fetchTopSongs()\newline - parseSongs(xml)}};
-  \node[inner sep=0] (spo) at (12.1,-11.3) {\classe{SpotifyProvider}{- clientId\newline - clientSecret\newline - playlistId\newline - token}{\# fetchTopSongs()\newline - getToken()}};
+  \node[inner sep=0] (ctl) at (5.2,0) {\classe{MusicController}{- musicService}{+ getSongs(req, res)\newline + getPage(req, res)}};
+  \node[inner sep=0] (svc) at (10.4,0) {\classe{MusicService}{- registry\newline - defaultProvider}{+ resolveName(name)\newline + providerNames()\newline + getTopSongs(name)}};
+  \node[inner sep=0] (vue) at (5.2,-4.6) {\classe{songsPage (vue)}{~}{+ renderSongsPage(data)}};
+  \node[inner sep=0] (reg) at (10.4,-4.6) {\classe{ProviderRegistry}{- providers : Map}{+ register(provider)\newline + get(name)\newline + names()}};
+  \node[inner sep=0] (son) at (5.2,-9.0) {\classe{Song}{+ rank\newline + title\newline + artist\newline + image\newline + url}{~}};
+  \node[inner sep=0] (pro) at (10.4,-9.0) {\classe{\textit{Provider}}{+ name\newline \# cacheMs\newline - cache}{+ getTopSongs()\newline \textit{\# fetchTopSongs()}}};
+  \node[inner sep=0] (itu) at (7.9,-13.8) {\classe{ItunesProvider}{- feedUrl\newline - parser}{\# fetchTopSongs()\newline - parseSongs(xml)}};
+  \node[inner sep=0] (spo) at (12.1,-13.8) {\classe{SpotifyProvider}{- clientId\newline - clientSecret\newline - playlistId\newline - token}{\# fetchTopSongs()\newline - getToken()}};
 
   \draw[fleche] (srv.east) -- node[above, etiq]{appelle} (ctl.west);
-  \draw[fleche] (ctl.south) -- node[right, etiq]{utilise} (reg.north);
-  \draw[{Diamond[open,length=3mm,width=2.4mm]}-] (reg.east) -- node[above, etiq]{1..*} (pro.west);
-  \draw[retour] (pro.north) -- node[right, etiq]{«crée»} (son.south);
+  \draw[fleche] (ctl.east) -- node[above, etiq]{délègue} (svc.west);
+  \draw[fleche] (ctl.south) -- node[right, etiq]{utilise} (vue.north);
+  \draw[fleche] (svc.south) -- node[right, etiq]{utilise} (reg.north);
+  \draw[{Diamond[open,length=3mm,width=2.4mm]}-] (reg.south) -- node[right, etiq]{1..*} (pro.north);
+  \draw[retour] (pro.west) -- node[above, etiq]{«crée»} (son.east);
   \draw[-{Triangle[open,length=3.2mm,width=3mm]}] (itu.north) -- ++(0,0.9) -| (pro.south);
   \draw[-{Triangle[open,length=3.2mm,width=3mm]}] (spo.north) -- ++(0,0.9) -| (pro.south);
 \end{tikzpicture}
@@ -170,46 +187,51 @@ fichier \texttt{docs/classes.puml}.
 
 \section{Diagramme de séquence}
 La figure~\ref{fig:sequence} détaille le déroulement d'une requête
-\texttt{GET /\string?provider=itunes}. Le serveur retrouve le provider dans le
-registre, puis lui demande les chansons : si le cache est récent (moins de dix
-minutes), il répond immédiatement ; sinon le provider télécharge le flux XML
-d'Apple et le convertit en objets \texttt{Song}. En cas d'erreur, l'ancienne
-liste est renvoyée si elle existe, sinon le serveur répond par une erreur 502. Le
+\texttt{GET /\string?provider=itunes}. Le contrôleur appelle le service, qui
+retrouve le provider dans le registre puis lui demande les chansons : si le cache
+est récent (moins de dix minutes), il répond immédiatement ; sinon le provider
+télécharge le flux XML d'Apple et le convertit en objets \texttt{Song}. Le
+contrôleur confie ensuite la mise en page à la vue. En cas d'erreur, l'ancienne
+liste est renvoyée si elle existe, sinon le contrôleur répond par une erreur 502. Le
 diagramme est aussi fourni au format PlantUML (\texttt{docs/sequence.puml}).
 
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}[font=\scriptsize, boite/.append style={fill=white, font=\scriptsize, minimum width=2.3cm, minimum height=0.8cm}]
   % lignes de vie
-  \foreach \x in {0,3.3,6.6,9.9,13.2} \draw[dashed] (\x,-0.5) -- (\x,-10.8);
+  \foreach \x in {0,3.3,6.6,9.9,13.2} \draw[dashed] (\x,-0.5) -- (\x,-12.6);
   % participants
   \node[boite] at (0,0)    {Navigateur};
-  \node[boite] at (3.3,0)  {Serveur Express\\\texttt{(MusicController)}};
-  \node[boite] at (6.6,0)  {\texttt{Provider}\\\texttt{Registry}};
+  \node[boite] at (3.3,0)  {\texttt{Music}\\\texttt{Controller}};
+  \node[boite] at (6.6,0)  {\texttt{Music}\\\texttt{Service}};
   \node[boite] at (9.9,0)  {\texttt{Itunes}\\\texttt{Provider}};
   \node[boite] at (13.2,0) {Apple\\flux XML};
 
-  % requête et recherche du provider
+  % requête, service et recherche du provider
   \draw[fleche] (0,-1.3) -- node[above]{\texttt{GET /\string?provider=itunes}} (3.3,-1.3);
-  \draw[fleche] (3.3,-2.2) -- node[above]{\texttt{get('itunes')}} (6.6,-2.2);
-  \draw[retour] (6.6,-3.0) -- node[above]{\texttt{ItunesProvider}} (3.3,-3.0);
-  \draw[fleche] (3.3,-3.9) -- node[above]{\texttt{getTopSongs()}} (9.9,-3.9);
+  \draw[fleche] (3.3,-2.2) -- node[above]{\texttt{getTopSongs('itunes')}} (6.6,-2.2);
+  \draw[fleche] (6.6,-2.8) -- (7.4,-2.8) -- (7.4,-3.25) -- (6.65,-3.25);
+  \node[anchor=west] at (7.5,-3.03) {\texttt{registry.get('itunes')}};
+  \draw[fleche] (6.6,-4.2) -- node[above]{\texttt{getTopSongs()}} (9.9,-4.2);
 
   % cadre alt
-  \draw (2.55,-4.4) rectangle (14.1,-9.5);
-  \node[draw, fill=white, anchor=north west, inner sep=2pt, font=\scriptsize\bfseries] at (2.55,-4.4) {alt};
-  \node[fill=white, inner sep=1pt, anchor=west] at (3.6,-4.7) {[cache valide (moins de 10 min)]};
-  \draw[retour] (9.9,-5.5) -- node[above]{\texttt{Song[10]} (cache)} (3.3,-5.5);
-  \draw[dashed] (2.55,-6.1) -- (14.1,-6.1);
-  \node[fill=white, inner sep=1pt, anchor=west] at (3.6,-6.4) {[cache vide ou périmé]};
-  \draw[fleche] (9.9,-7.2) -- node[above]{\texttt{fetch(feedUrl)}} (13.2,-7.2);
-  \draw[retour] (13.2,-7.9) -- node[above]{XML} (9.9,-7.9);
-  \draw[fleche] (9.9,-8.4) -- (10.7,-8.4) -- (10.7,-8.85) -- (9.95,-8.85);
-  \node[anchor=west] at (10.8,-8.62) {\texttt{parseSongs(xml)}};
-  \draw[retour] (9.9,-9.2) -- node[above]{\texttt{Song[10]}} (3.3,-9.2);
+  \draw (5.85,-4.7) rectangle (14.1,-9.8);
+  \node[draw, fill=white, anchor=north west, inner sep=2pt, font=\scriptsize\bfseries] at (5.85,-4.7) {alt};
+  \node[fill=white, inner sep=1pt, anchor=west] at (6.9,-5.0) {[cache valide (moins de 10 min)]};
+  \draw[retour] (9.9,-5.8) -- node[above]{\texttt{Song[10]} (cache)} (6.6,-5.8);
+  \draw[dashed] (5.85,-6.4) -- (14.1,-6.4);
+  \node[fill=white, inner sep=1pt, anchor=west] at (6.9,-6.7) {[cache vide ou périmé]};
+  \draw[fleche] (9.9,-7.5) -- node[above]{\texttt{fetch(feedUrl)}} (13.2,-7.5);
+  \draw[retour] (13.2,-8.2) -- node[above]{XML} (9.9,-8.2);
+  \draw[fleche] (9.9,-8.65) -- (10.7,-8.65) -- (10.7,-9.1) -- (9.95,-9.1);
+  \node[anchor=west] at (10.8,-8.87) {\texttt{parseSongs(xml)}};
+  \draw[retour] (9.9,-9.5) -- node[above]{\texttt{Song[10]}} (6.6,-9.5);
 
-  % réponse
-  \draw[retour] (3.3,-10.3) -- node[above]{page HTML (200)} (0,-10.3);
+  % retour au contrôleur, mise en page par la vue, réponse
+  \draw[retour] (6.6,-10.4) -- node[above]{\texttt{Song[10]}} (3.3,-10.4);
+  \draw[fleche] (3.3,-10.9) -- (4.1,-10.9) -- (4.1,-11.35) -- (3.35,-11.35);
+  \node[anchor=west] at (4.2,-11.13) {\texttt{renderSongsPage(...)}};
+  \draw[retour] (3.3,-12.2) -- node[above]{page HTML (200)} (0,-12.2);
 \end{tikzpicture}
 \caption{Diagramme de séquence d'une requête avec le provider iTunes}
 \label{fig:sequence}
@@ -271,9 +293,11 @@ et \texttt{SPOTIFY\_CLIENT\_SECRET}.
   \item \texttt{app.get(chemin, fonction)} définit une route Express : la fonction
         est exécutée quand le navigateur envoie une requête \texttt{GET} vers ce
         chemin. Elle reçoit \texttt{req} (la requête) et \texttt{res} (la réponse) ;
-  \item un contrôleur est une classe qui regroupe la logique des routes :
+  \item un contrôleur est une classe qui gère uniquement HTTP :
         \texttt{app.get('/api/songs', musicController.getSongs)} indique à Express
-        d'appeler la méthode \texttt{getSongs} du contrôleur à chaque requête ;
+        d'appeler la méthode \texttt{getSongs} du contrôleur à chaque requête. Il
+        délègue la logique à un service (\texttt{MusicService}) et la mise en page à
+        une vue (\texttt{songsPage}) : c'est la séparation des responsabilités ;
   \item \texttt{async} permet d'utiliser \texttt{await} dans une fonction ;
         \texttt{await} attend le résultat d'une opération asynchrone (ici l'appel
         réseau) sans bloquer le serveur ;
