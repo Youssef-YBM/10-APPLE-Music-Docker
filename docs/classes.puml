@@ -44,10 +44,21 @@ class ProviderRegistry {
 }
 
 class MusicController {
-  - registry : ProviderRegistry
-  - defaultProvider : string
+  - musicService : MusicService
   + getSongs(req, res) : Promise<void>
   + getPage(req, res) : Promise<void>
+}
+
+class MusicService {
+  - registry : ProviderRegistry
+  - defaultProvider : string
+  + resolveName(name : string) : string
+  + providerNames() : string[]
+  + getTopSongs(name : string) : Promise<Song[]>
+}
+
+class songsPage <<vue>> {
+  + renderSongsPage(data) : string
 }
 
 class Server <<Express>> {
@@ -60,7 +71,9 @@ Provider <|-- SpotifyProvider
 Provider ..> Song : <<crée>>
 ProviderRegistry o-- "1..*" Provider
 Server --> MusicController : appelle
-MusicController --> ProviderRegistry : utilise
+MusicController --> MusicService : délègue
+MusicController --> songsPage : utilise
+MusicService --> ProviderRegistry : utilise
 
 note right of Provider
   getTopSongs() gère le cache (10 min)

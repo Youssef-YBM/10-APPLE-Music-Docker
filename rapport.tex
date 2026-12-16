@@ -144,8 +144,8 @@ diagramme est aussi fourni au format PlantUML (\texttt{docs/components.puml}).
 \section{Diagramme de classes}
 La figure~\ref{fig:classes} présente la conception objet. La classe abstraite
 \texttt{Provider} définit le contrat commun et gère un cache de dix minutes ;
-chaque source en hérite et redéfinit uniquement \texttt{fetchTopSongs()}. La
-application est découpée en couches, chacune avec une seule responsabilité :
+chaque source en hérite et redéfinit uniquement \texttt{fetchTopSongs()}.
+L'application est découpée en couches, chacune avec une seule responsabilité :
 \begin{itemize}
   \item \texttt{MusicController} : gère HTTP (lit la requête, choisit le code et le
         format de la réponse) ;
@@ -156,8 +156,9 @@ application est découpée en couches, chacune avec une seule responsabilité :
 \end{itemize}
 Chaque couche ne connaît que celle dont elle dépend, et la couche métier ne
 connaît pas HTTP : on peut la tester ou la réutiliser seule. Le service ne connaît
-que \texttt{Provider} : il fonctionne avec n'importe quelle source (polymorphisme). Le diagramme est aussi fourni au format PlantUML dans le
-fichier \texttt{docs/classes.puml}.
+que \texttt{Provider} : il fonctionne avec n'importe quelle source (polymorphisme).
+Le diagramme est aussi fourni au format PlantUML dans le fichier
+\texttt{docs/classes.puml}.
 
 \begin{figure}[H]
 \centering

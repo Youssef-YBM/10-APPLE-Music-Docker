@@ -35,7 +35,11 @@ la liste du registre dans `src/server.js`.
 ├── src/
 │   ├── server.js               Serveur Express (déclare les routes)
 │   ├── controllers/
-│   │   └── musicController.js  Logique des routes (JSON et page HTML)
+│   │   └── musicController.js  Contrôleur : gère HTTP (requête et réponse)
+│   ├── services/
+│   │   └── MusicService.js     Service : logique métier (choix du provider)
+│   ├── views/
+│   │   └── songsPage.js        Vue : construit la page HTML
 │   └── providers/              Provider, ItunesProvider, SpotifyProvider,
 │                               ProviderRegistry, Song
 └── rapport.tex                 Rapport du TP

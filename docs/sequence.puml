@@ -4,26 +4,28 @@ skinparam shadowing false
 skinparam monochrome true
 
 actor Navigateur
-participant "Serveur Express\n(MusicController)" as S
-participant ProviderRegistry as R
+participant MusicController as C
+participant MusicService as M
 participant ItunesProvider as P
 participant "Apple\n(flux XML)" as A
 
-Navigateur -> S : GET /?provider=itunes
-S -> R : get('itunes')
-R --> S : ItunesProvider
-S -> P : getTopSongs()
+Navigateur -> C : GET /?provider=itunes
+C -> M : getTopSongs('itunes')
+M -> M : registry.get('itunes')
+M -> P : getTopSongs()
 
 alt cache valide (moins de 10 min)
-  P --> S : Song[10] (cache)
+  P --> M : Song[10] (cache)
 else cache vide ou périmé
   P -> A : fetch(feedUrl)
   A --> P : XML
   P -> P : parseSongs(xml)
-  P --> S : Song[10]
+  P --> M : Song[10]
 end
 
-S --> Navigateur : page HTML (200)
+M --> C : Song[10]
+C -> C : renderSongsPage(...)
+C --> Navigateur : page HTML (200)
 
 note over P
   En cas d'erreur : ancienne liste si elle existe,
