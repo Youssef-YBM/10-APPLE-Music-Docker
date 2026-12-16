@@ -97,9 +97,12 @@ logique au service \texttt{MusicService}, qui choisit le provider demandé
 
 \section{Diagramme de composants}
 La figure~\ref{fig:composants} montre les composants de l'application et leurs
-dépendances. Tout le code s'exécute dans un seul conteneur Docker, qui s'appuie sur
-deux bibliothèques (\texttt{express} et \texttt{fast-xml-parser}) et communique avec
-deux services externes. Seul le port 3000 est accessible depuis la machine. Le
+dépendances. Le serveur est un seul artefact, l'image Docker \texttt{top10}, mais il
+est composé de neuf fichiers \texttt{.js} : chaque composant est réalisé par un
+fichier, et \texttt{server.js} est le seul point d'entrée, qui charge les autres
+avec \texttt{require}. Tout le code s'exécute dans un seul conteneur, qui s'appuie
+sur deux bibliothèques (\texttt{express} et \texttt{fast-xml-parser}) et communique
+avec deux services externes. Seul le port 3000 est accessible depuis la machine. Le
 diagramme est aussi fourni au format PlantUML (\texttt{docs/components.puml}).
 
 \begin{figure}[H]
@@ -108,18 +111,19 @@ diagramme est aussi fourni au format PlantUML (\texttt{docs/components.puml}).
   comp/.style={draw, minimum width=2.4cm, minimum height=0.9cm, align=center},
   lib/.style={comp, dashed}]
   \node[comp, minimum width=2.0cm] (nav) at (0,0) {Navigateur};
-  \node[comp] (srv) at (3.5,0)  {Serveur Express\\\texttt{(server.js)}};
-  \node[comp] (ctl) at (7.0,0)  {\texttt{MusicController}};
-  \node[comp] (svc) at (10.5,0) {\texttt{MusicService}};
-  \node[comp] (vue) at (7.0,-2.8) {\texttt{songsPage}\\(vue HTML)};
-  \node[comp] (reg) at (10.5,-2.8) {\texttt{Provider}\\\texttt{Registry}};
-  \node[comp] (pro) at (10.5,-5.6) {\textit{Provider}\\(classe abstraite)};
-  \node[comp] (itu) at (8.2,-8.4)  {\texttt{ItunesProvider}};
-  \node[comp] (spo) at (12.8,-8.4) {\texttt{SpotifyProvider}};
-  \node[lib]  (exp) at (3.5,-2.8)  {\texttt{express}};
-  \node[lib]  (xml) at (4.6,-8.4)  {\texttt{fast-xml-parser}};
-  \node[comp, ellipse] (apl) at (8.2,-11.0)  {Apple\\flux XML};
-  \node[comp, ellipse] (api) at (12.8,-11.0) {Spotify\\API Web};
+  \node[comp] (srv) at (3.6,0)  {\textbf{Point d'entrée}\\\texttt{server.js}};
+  \node[comp] (ctl) at (7.2,0)  {\textbf{MusicController}\\\texttt{musicController.js}};
+  \node[comp] (svc) at (10.8,0) {\textbf{MusicService}\\\texttt{MusicService.js}};
+  \node[comp] (vue) at (7.2,-2.8) {\textbf{Vue}\\\texttt{songsPage.js}};
+  \node[comp] (reg) at (10.8,-2.8) {\textbf{ProviderRegistry}\\\texttt{ProviderRegistry.js}};
+  \node[comp] (son) at (7.2,-5.6) {\textbf{Song}\\\texttt{Song.js}};
+  \node[comp] (pro) at (10.8,-5.6) {\textbf{\textit{Provider}} (abstrait)\\\texttt{Provider.js}};
+  \node[comp] (itu) at (8.4,-8.4)  {\textbf{ItunesProvider}\\\texttt{ItunesProvider.js}};
+  \node[comp] (spo) at (13.0,-8.4) {\textbf{SpotifyProvider}\\\texttt{SpotifyProvider.js}};
+  \node[lib]  (exp) at (3.6,-2.8)  {Bibliothèque\\\texttt{express}};
+  \node[lib]  (xml) at (4.2,-8.4)  {Bibliothèque\\\texttt{fast-xml-parser}};
+  \node[comp, ellipse] (apl) at (8.4,-11.0)  {Apple\\flux XML};
+  \node[comp, ellipse] (api) at (13.0,-11.0) {Spotify\\API Web};
 
   \draw[fleche] (nav.east) -- node[above, etiq]{HTTP\\3000} (srv.west);
   \draw[fleche] (srv.east) -- (ctl.west);
@@ -127,6 +131,7 @@ diagramme est aussi fourni au format PlantUML (\texttt{docs/components.puml}).
   \draw[fleche] (ctl.south) -- node[right, etiq]{utilise} (vue.north);
   \draw[fleche] (svc.south) -- node[right, etiq]{utilise} (reg.north);
   \draw[fleche] (reg.south) -- node[right, etiq]{1..*} (pro.north);
+  \draw[retour] (pro.west) -- node[above, etiq]{«crée»} (son.east);
   \draw[-{Triangle[open,length=3mm,width=2.6mm]}, dashed] (itu.north) -- ++(0,0.9) -| (pro.south);
   \draw[-{Triangle[open,length=3mm,width=2.6mm]}, dashed] (spo.north) -- ++(0,0.9) -| (pro.south);
   \draw[retour] (srv.south) -- node[right, etiq]{utilise} (exp.north);
@@ -134,10 +139,10 @@ diagramme est aussi fourni au format PlantUML (\texttt{docs/components.puml}).
   \draw[fleche] (itu.south) -- node[right, etiq]{HTTP (XML)} (apl.north);
   \draw[fleche] (spo.south) -- node[right, etiq]{HTTPS (JSON)} (api.north);
 
-  \node[draw, dotted, thick, fit=(srv)(ctl)(svc)(vue)(reg)(pro)(itu)(spo)(exp)(xml), inner sep=4mm,
-    label={[font=\small]above:Conteneur Docker \texttt{top10}}] {};
+  \node[draw, dotted, thick, fit=(srv)(ctl)(svc)(vue)(reg)(son)(pro)(itu)(spo)(exp)(xml), inner sep=4mm,
+    label={[font=\small]above:Conteneur Docker \texttt{top10} : un seul artefact (image), 9 fichiers \texttt{.js}}] {};
 \end{tikzpicture}
-\caption{Diagramme de composants (flèche pleine : appel ; pointillée : dépendance ou héritage)}
+\caption{Diagramme de composants, chaque composant étant réalisé par un fichier (flèche pleine : appel ; pointillée : dépendance ou héritage)}
 \label{fig:composants}
 \end{figure}
 

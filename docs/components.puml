@@ -6,15 +6,16 @@ skinparam componentStyle uml2
 
 actor Navigateur
 
-node "Conteneur Docker top10 (Node.js 22 / Alpine)" {
-  component "Serveur Express\n(server.js)" as S
-  component "MusicController" as C
-  component "MusicService" as M
-  component "songsPage\n(vue HTML)" as V
-  component "ProviderRegistry" as R
-  component "Provider\n(classe abstraite, cache)" as P
-  component "ItunesProvider" as I
-  component "SpotifyProvider" as SP
+node "Conteneur Docker top10 (Node.js 22 / Alpine)\nUn seul artefact (image) : 9 fichiers .js" {
+  component "Point d'entrée\n(server.js)" as S
+  component "MusicController\n(musicController.js)" as C
+  component "MusicService\n(MusicService.js)" as M
+  component "Vue\n(songsPage.js)" as V
+  component "ProviderRegistry\n(ProviderRegistry.js)" as R
+  component "Provider (abstrait)\n(Provider.js)" as P
+  component "Song\n(Song.js)" as SO
+  component "ItunesProvider\n(ItunesProvider.js)" as I
+  component "SpotifyProvider\n(SpotifyProvider.js)" as SP
   component "express" as EX <<bibliothèque>>
   component "fast-xml-parser" as XP <<bibliothèque>>
 }
@@ -28,6 +29,7 @@ C --> M : délègue
 C --> V : utilise
 M --> R : utilise
 R --> P : 1..*
+P ..> SO : <<crée>>
 I ..|> P : hérite
 SP ..|> P : hérite
 S ..> EX : utilise
