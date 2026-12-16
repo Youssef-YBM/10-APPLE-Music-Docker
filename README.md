@@ -31,7 +31,7 @@ la liste du registre dans `src/server.js`.
 .
 ├── Dockerfile
 ├── package.json
-├── docs/classes.puml           Diagramme de classes (PlantUML)
+├── docs/                       Diagrammes PlantUML (classes, séquence, composants)
 ├── src/
 │   ├── server.js               Serveur Express (déclare les routes)
 │   ├── controllers/

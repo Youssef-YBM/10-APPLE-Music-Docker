@@ -94,6 +94,48 @@ Le serveur Express reçoit la requête du navigateur et la confie au contrôleur
 \label{fig:architecture}
 \end{figure}
 
+\section{Diagramme de composants}
+La figure~\ref{fig:composants} montre les composants de l'application et leurs
+dépendances. Tout le code s'exécute dans un seul conteneur Docker, qui s'appuie sur
+deux bibliothèques (\texttt{express} et \texttt{fast-xml-parser}) et communique avec
+deux services externes. Seul le port 3000 est accessible depuis la machine. Le
+diagramme est aussi fourni au format PlantUML (\texttt{docs/components.puml}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  comp/.style={draw, minimum width=2.4cm, minimum height=0.9cm, align=center},
+  lib/.style={comp, dashed}]
+  \node[comp, minimum width=2.0cm] (nav) at (0,0) {Navigateur};
+  \node[comp] (srv) at (3.5,0)  {Serveur Express\\\texttt{(server.js)}};
+  \node[comp] (ctl) at (7.0,0)  {\texttt{MusicController}};
+  \node[comp] (reg) at (10.5,0) {\texttt{Provider}\\\texttt{Registry}};
+  \node[comp] (pro) at (10.5,-2.8) {\textit{Provider}\\(classe abstraite)};
+  \node[comp] (itu) at (8.2,-5.6)  {\texttt{ItunesProvider}};
+  \node[comp] (spo) at (12.8,-5.6) {\texttt{SpotifyProvider}};
+  \node[lib]  (exp) at (3.5,-2.8)  {\texttt{express}};
+  \node[lib]  (xml) at (4.6,-5.6)  {\texttt{fast-xml-parser}};
+  \node[comp, ellipse] (apl) at (8.2,-8.2)  {Apple\\flux XML};
+  \node[comp, ellipse] (api) at (12.8,-8.2) {Spotify\\API Web};
+
+  \draw[fleche] (nav.east) -- node[above, etiq]{HTTP\\3000} (srv.west);
+  \draw[fleche] (srv.east) -- (ctl.west);
+  \draw[fleche] (ctl.east) -- (reg.west);
+  \draw[fleche] (reg.south) -- node[right, etiq]{1..*} (pro.north);
+  \draw[-{Triangle[open,length=3mm,width=2.6mm]}, dashed] (itu.north) -- ++(0,0.9) -| (pro.south);
+  \draw[-{Triangle[open,length=3mm,width=2.6mm]}, dashed] (spo.north) -- ++(0,0.9) -| (pro.south);
+  \draw[retour] (srv.south) -- node[right, etiq]{utilise} (exp.north);
+  \draw[retour] (itu.west) -- node[above, etiq]{utilise} (xml.east);
+  \draw[fleche] (itu.south) -- node[right, etiq]{HTTP (XML)} (apl.north);
+  \draw[fleche] (spo.south) -- node[right, etiq]{HTTPS (JSON)} (api.north);
+
+  \node[draw, dotted, thick, fit=(srv)(ctl)(reg)(pro)(itu)(spo)(exp)(xml), inner sep=4mm,
+    label={[font=\small]above:Conteneur Docker \texttt{top10}}] {};
+\end{tikzpicture}
+\caption{Diagramme de composants (flèche pleine : appel ; pointillée : dépendance ou héritage)}
+\label{fig:composants}
+\end{figure}
+
 \section{Diagramme de classes}
 La figure~\ref{fig:classes} présente la conception objet. La classe abstraite
 \texttt{Provider} définit le contrat commun et gère un cache de dix minutes ;

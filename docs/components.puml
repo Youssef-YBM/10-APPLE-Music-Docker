@@ -1,0 +1,33 @@
+@startuml components
+title Diagramme de composants - Top 10 chansons
+skinparam shadowing false
+skinparam monochrome true
+skinparam componentStyle uml2
+
+actor Navigateur
+
+node "Conteneur Docker top10 (Node.js 22 / Alpine)" {
+  component "Serveur Express\n(server.js)" as S
+  component "MusicController" as C
+  component "ProviderRegistry" as R
+  component "Provider\n(classe abstraite, cache)" as P
+  component "ItunesProvider" as I
+  component "SpotifyProvider" as SP
+  component "express" as EX <<bibliothèque>>
+  component "fast-xml-parser" as XP <<bibliothèque>>
+}
+
+cloud "Apple\n(flux XML iTunes)" as A
+cloud "Spotify\n(API Web)" as SA
+
+Navigateur --> S : HTTP, port 3000
+S --> C : appelle
+C --> R : utilise
+R --> P : 1..*
+I ..|> P : hérite
+SP ..|> P : hérite
+S ..> EX : utilise
+I ..> XP : utilise
+I --> A : HTTP (XML)
+SP --> SA : HTTPS (JSON)
+@enduml
